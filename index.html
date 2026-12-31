@@ -1,0 +1,240 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>AquaBooth Studio</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:'Plus Jakarta Sans',system-ui,sans-serif;color:#082f49;background:linear-gradient(165deg,#bae6fd,#99f6e4 50%,#ddd6fe) fixed;min-height:100vh;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:460px;margin:auto;padding:16px}
+section{display:none}section.on{display:block}
+h1{margin:8px 0 0;font-size:2rem}p{margin:6px 0 12px}
+.card{background:#ffffff99;backdrop-filter:blur(10px);border-radius:20px;padding:12px;margin:10px 0;box-shadow:0 8px 24px #0c4a6e22}
+button,select,.file{font:600 1rem inherit;font-family:inherit;border:0;border-radius:14px;padding:13px;background:#fff;color:#082f49;width:100%;cursor:pointer}
+button.p{background:#0f766e;color:#fff}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+label{font-size:.85rem;display:block}input[type=range]{width:100%}
+canvas,img{max-width:100%;border-radius:16px;display:block;margin:auto}
+#view{width:100%;aspect-ratio:3/4}
+.thumbs{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.thumbs img{width:54px;margin:0}
+.file{display:block;text-align:center}.file input{display:none}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}
+#count{text-align:center;font-size:2rem;font-weight:800;min-height:2.6rem}
+</style></head><body><main>
+
+<section id="home" class="on">
+<h1>AquaBooth Studio</h1><p>Your Underwater Photobooth</p>
+<canvas id="hero" width="720" height="960"></canvas>
+<div class="card g"><button class="p" id="start">Start Photobooth</button><button id="openGal">Gallery</button></div>
+</section>
+
+<section id="booth">
+<canvas id="view" width="720" height="960"></canvas>
+<div id="count"></div><p id="status"></p><div class="thumbs" id="thumbs"></div>
+<div class="g"><button class="p" id="shoot">Mulai foto</button><button id="flip">Ganti kamera</button>
+<label class="file">Upload foto<input type="file" accept="image/*" id="up"></label><button id="cancel">Batalkan sesi</button></div>
+<button id="retry" hidden>Coba muat AI lagi</button>
+<div class="card g">
+<label>Background<select id="theme"></select></label>
+<label>Layout<select id="layout"></select></label>
+<label>Filter<select id="filter"></select></label>
+<label>Countdown<select id="timer"><option>3</option><option>5</option><option>10</option></select></label>
+<label>Jumlah ikan<input type="range" id="num" min="5" max="30" value="12"></label>
+<label>Kecepatan<select id="speed"><option value=".5">Slow</option><option value="1" selected>Normal</option><option value="2">Fast</option></select></label>
+<label>Ukuran ikan<select id="size"><option value=".7">Small</option><option value="1" selected>Medium</option><option value="1.4">Large</option></select></label>
+<label>Kehalusan tepi<input type="range" id="soft" min="2" max="45" value="18"></label>
+<label><input type="checkbox" id="bgOn" checked> Hapus background</label>
+<label><input type="checkbox" id="bub" checked> Gelembung</label>
+<label><input type="checkbox" id="anim" checked> Ikan bergerak</label>
+<label class="file">Background sendiri<input type="file" accept="image/*" id="custom"></label>
+</div></section>
+
+<section id="result">
+<img id="out" alt="Hasil photobooth">
+<div class="card g">
+<label>Warna frame<input type="color" id="frame" value="#e0f2fe"></label>
+<label>Tebal frame<input type="range" id="thick" min="10" max="60" value="28"></label>
+<label>Nama studio<input id="name" value="AquaBooth Studio" style="width:100%"></label>
+<label>Filter<select id="filter2"></select></label>
+</div>
+<div class="g"><button class="p" id="png">Download PNG</button><button id="jpg">Download JPEG</button><button id="share">Share</button><button id="save">Simpan ke Gallery</button><button id="again">Foto ulang</button><button class="back">Sesi baru</button></div>
+</section>
+
+<section id="gallery"><h1>Gallery</h1><p>Disimpan hanya di perangkat ini.</p><div id="list"></div>
+<div class="g"><button id="wipe">Hapus semua</button><button class="back">Kembali</button></div></section>
+</main><div id="flash"></div>
+
+<script type="module">
+const $=id=>document.getElementById(id),TAU=Math.PI*2,W=720,H=960;
+const mk=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h});
+const themes={'Aquarium Date':['#22d3ee','#064e63','coral'],'Tropical':['#7dd3fc','#0369a1','coral'],'Jellyfish Glow':['#4c1d95','#0f0a2e','jelly'],'Deep Sea':['#0c4a6e','#020617',''],'Korean Pastel':['#fce7f3','#ddd6fe',''],'Custom':['#94a3b8','#475569','']};
+const layouts={'Single':[1,1],'2 Cut':[1,2],'4 Cut Strip':[1,4],'4 Cut Grid':[2,2],'6 Cut Strip':[1,6],'6 Cut Grid':[2,3],'Polaroid':[1,1]};
+// [brightness, contrast, saturation, warna tint]
+const filters={'Original':[1,1,1],'Korean Soft':[1.1,.9,.95,'#ffd6e7'],'Aquarium Blue':[1,1.05,1.1,'#22b8e6'],'Warm':[1.03,1,1.1,'#ffb347'],'Cool':[1,1,1,'#7aa7ff'],'Vintage':[1.02,.9,.6,'#c89b5b'],'Cinematic':[.95,1.25,.9],'B&W':[1,1.1,0],'Pastel':[1.12,.85,.8,'#e9d5ff']};
+for(const [id,o] of [['theme',themes],['layout',layouts],['filter',filters],['filter2',filters]])for(const k in o)$(id).add(new Option(k));
+$('layout').value='4 Cut Strip';
+
+const rand=(a,b)=>a+Math.random()*(b-a);
+const fish=Array.from({length:30},(_,i)=>({x:rand(0,W),y:Math.random(),v:rand(40,110)*(Math.random()<.5?-1:1),s:rand(22,42),h:[48,5,215,28,320][i%5],p:rand(0,9),front:i%4==0}));
+const bubbles=Array.from({length:40},()=>({x:rand(0,W),y:rand(0,H),r:rand(3,11),v:rand(30,90)}));
+
+function drawFish(c,f,y,t){
+  const s=f.s*+$('size').value,w=Math.sin(t*7+f.p)*s*.3;
+  c.save();c.translate(f.x,y+Math.sin(t*2+f.p)*8);c.scale(Math.sign(f.v),1);
+  c.fillStyle=`hsl(${f.h} 90% 48%)`;
+  c.beginPath();c.moveTo(-s*.7,0);c.lineTo(-s*1.5,-s*.55+w);c.lineTo(-s*1.5,s*.55+w);c.fill();
+  c.beginPath();c.moveTo(-s*.3,-s*.4);c.lineTo(s*.1,-s*.9);c.lineTo(s*.4,-s*.4);c.fill();
+  c.fillStyle=`hsl(${f.h} 95% 58%)`;c.beginPath();c.ellipse(0,0,s,s*.56,0,0,TAU);c.fill();
+  c.fillStyle='#ffffffaa';c.beginPath();c.ellipse(-s*.1,0,s*.12,s*.5,0,0,TAU);c.fill();
+  c.fillStyle='#fff';c.beginPath();c.arc(s*.55,-s*.1,s*.16,0,TAU);c.fill();
+  c.fillStyle='#111';c.beginPath();c.arc(s*.6,-s*.1,s*.08,0,TAU);c.fill();c.restore();
+}
+let customImg=null;
+function cover(c,img,x,y,w,h){const iw=img.videoWidth||img.width,ih=img.videoHeight||img.height,k=Math.max(w/iw,h/ih),sw=w/k,sh=h/k;c.drawImage(img,(iw-sw)/2,(ih-sh)/2,sw,sh,x,y,w,h)}
+function background(c,t){
+  const name=$('theme').value,[a,b,deco]=themes[name];
+  if(name=='Custom'&&customImg)return cover(c,customImg,0,0,W,H);
+  const g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,a);g.addColorStop(1,b);c.fillStyle=g;c.fillRect(0,0,W,H);
+  c.fillStyle='#ffffff14';
+  for(let i=0;i<5;i++){const x=i*170+Math.sin(t*.5+i)*60;c.beginPath();c.moveTo(x,0);c.lineTo(x+60,0);c.lineTo(x-80,H);c.lineTo(x-220,H);c.fill()}
+  if(deco=='coral'){c.lineCap='round';for(let i=0;i<14;i++){const x=i*55+10,h=60+(i*53%110);c.strokeStyle=['#fb7185','#fb923c','#34d399','#c084fc'][i%4];c.lineWidth=16;c.beginPath();c.moveTo(x,H);c.quadraticCurveTo(x+Math.sin(t+i)*25,H-h*.6,x+Math.sin(t+i)*14,H-h);c.stroke()}}
+  if(deco=='jelly')for(let i=0;i<5;i++){const x=80+i*145,y=140+(i%3)*190+Math.sin(t+i)*30;c.save();c.shadowBlur=30;c.shadowColor=c.fillStyle=c.strokeStyle=i%2?'#f472b6aa':'#60a5faaa';c.beginPath();c.arc(x,y,45,Math.PI,0);c.fill();c.lineWidth=4;for(let j=-2;j<3;j++){c.beginPath();c.moveTo(x+j*16,y);c.quadraticCurveTo(x+j*16+Math.sin(t*3+j)*18,y+50,x+j*16,y+95);c.stroke()}c.restore()}
+}
+
+const src=mk(W,H),sc=src.getContext('2d'),person=mk(W,H),pc=person.getContext('2d');
+let maskC,seg,stream,facing='user',photo=null,cut=false;
+function segment(){
+  cut=false;if(!seg)return;
+  seg.segmentForVideo(src,performance.now(),r=>{
+    const m=r.confidenceMasks.at(-1),d=m.getAsFloat32Array();
+    if(!maskC)maskC=mk(m.width,m.height);
+    if(maskC.width!=m.width){maskC.width=m.width;maskC.height=m.height}
+    const mc=maskC.getContext('2d'),im=mc.createImageData(m.width,m.height),e=$('soft').value/100;
+    for(let i=0;i<d.length;i++){let a=Math.min(1,Math.max(0,(d[i]-.5+e)/(2*e)));im.data[i*4+3]=a*a*(3-2*a)*255}
+    mc.putImageData(im,0,0);
+    pc.globalCompositeOperation='copy';pc.drawImage(maskC,0,0,W,H);
+    pc.globalCompositeOperation='source-in';pc.drawImage(src,0,0);
+    cut=true;
+  });
+}
+async function loadAI(){
+  $('retry').hidden=true;$('status').textContent='Memuat model AI…';
+  try{
+    const base='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+    const {ImageSegmenter,FilesetResolver}=await import(base+'/vision_bundle.mjs');
+    seg=await ImageSegmenter.createFromOptions(await FilesetResolver.forVisionTasks(base+'/wasm'),{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite'},runningMode:'VIDEO',outputConfidenceMasks:true,outputCategoryMask:false});
+    $('status').textContent='AI siap.';
+  }catch(e){$('status').textContent='Model AI gagal dimuat, background BELUM dihapus. Cek internet.';$('retry').hidden=false}
+}
+
+const video=Object.assign(document.createElement('video'),{muted:true,playsInline:true});
+function stopCam(){stream?.getTracks().forEach(t=>t.stop());stream=null}
+async function startCam(){
+  stopCam();photo=null;
+  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:960},height:{ideal:1280}}});video.srcObject=stream;await video.play()}
+  catch(e){$('status').textContent='Kamera tidak bisa dibuka (izin ditolak atau bukan HTTPS). Pakai Upload foto.'}
+}
+
+const view=$('view'),vc=view.getContext('2d'),hero=$('hero').getContext('2d');
+let last=0;
+function scene(c,t,dt,booth){
+  background(c,t);
+  const n=+$('num').value,move=$('anim').checked?+$('speed').value:0;
+  const list=fish.slice(0,n);
+  for(const f of list){f.x+=f.v*move*dt;if(f.x>W+70&&f.v>0||f.x<-70&&f.v<0)f.v*=-1}
+  for(const f of list)if(!f.front)drawFish(c,f,60+f.y*(H-200),t*(move?1:0));
+  if(booth){
+    const s=photo||(stream&&video.readyState>1?video:null);
+    if(s){
+      sc.save();if(s===video&&facing=='user'){sc.translate(W,0);sc.scale(-1,1)}
+      cover(sc,s,0,0,W,H);sc.restore();
+      if($('bgOn').checked){segment();if(cut)c.drawImage(person,0,0)}else c.drawImage(src,0,0);
+    }
+  }
+  // ikan depan hanya di area bawah supaya tidak menutupi wajah
+  for(const f of list)if(f.front)drawFish(c,f,H*.76+f.y*H*.2,t*(move?1:0));
+  if($('bub').checked){c.strokeStyle='#ffffffaa';c.lineWidth=2;for(const b of bubbles){b.y=(b.y-b.v*dt+H)%H;c.beginPath();c.arc(b.x,b.y,b.r,0,TAU);c.stroke()}}
+  const tint=filters[$('filter').value][3];
+  if(booth&&tint){c.save();c.globalAlpha=.18;c.globalCompositeOperation='soft-light';c.fillStyle=tint;c.fillRect(0,0,W,H);c.globalAlpha=.08;c.globalCompositeOperation='source-over';c.fillRect(0,0,W,H);c.restore()}
+}
+function loop(ms){
+  const t=ms/1000,dt=Math.min(.05,t-last);last=t;
+  if($('booth').classList.contains('on')){scene(vc,t,dt,true);const [b,k,s]=filters[$('filter').value];view.style.filter=`brightness(${b}) contrast(${k}) saturate(${s})`}
+  else if($('home').classList.contains('on'))scene(hero,t,dt,false);
+  requestAnimationFrame(loop);
+}
+
+let shots=[],session=0,audio,blobUrl;
+const show=id=>{document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==id));if(id!='booth'){session++;stopCam()}scrollTo(0,0)};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function click(){audio??=new AudioContext();const o=audio.createOscillator(),g=audio.createGain();o.type='square';o.frequency.value=900;g.gain.setValueAtTime(.2,audio.currentTime);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.1);o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+.1)}
+async function enter(){session++;shots=[];$('thumbs').innerHTML='';$('count').textContent='';$('shoot').disabled=false;show('booth');if(!seg)await loadAI();await startCam()}
+async function shoot(){
+  if(!stream&&!photo)return $('status').textContent='Aktifkan kamera atau upload foto dulu.';
+  if($('bgOn').checked&&!cut)return $('status').textContent='Background belum berhasil dihapus. Tunggu AI, atau matikan "Hapus background".';
+  audio??=new AudioContext();
+  const id=++session,[cols,rows]=layouts[$('layout').value],n=cols*rows;
+  shots=[];$('thumbs').innerHTML='';$('shoot').disabled=true;
+  while(shots.length<n){
+    for(let i=+$('timer').value;i;i--){$('count').textContent=i;await sleep(1000);if(id!=session)return}
+    const c=mk(W,H);c.getContext('2d').drawImage(view,0,0);shots.push(c);click();
+    $('flash').animate([{opacity:1},{opacity:0}],300);
+    const im=new Image();im.src=c.toDataURL('image/jpeg',.5);$('thumbs').append(im);
+    $('count').textContent=`${shots.length}/${n}`;await sleep(700);if(id!=session)return;
+  }
+  compose();show('result');
+}
+// filter diproses per piksel karena ctx.filter tidak didukung Safari
+function filtered(shot){
+  const [b,k,s]=filters[$('filter').value],c=mk(W,H),x=c.getContext('2d');x.drawImage(shot,0,0);
+  const im=x.getImageData(0,0,W,H),d=im.data;
+  for(let i=0;i<d.length;i+=4){
+    const r=(d[i]*b-128)*k+128,g=(d[i+1]*b-128)*k+128,bl=(d[i+2]*b-128)*k+128,l=.213*r+.715*g+.072*bl;
+    d[i]=l+(r-l)*s;d[i+1]=l+(g-l)*s;d[i+2]=l+(bl-l)*s;
+  }
+  x.putImageData(im,0,0);return c;
+}
+function compose(){
+  const name=$('layout').value,[cols,rows]=layouts[name],p=+$('thick').value;
+  const w=cols==1&&rows>1?600:cols==2?540:720,h=w*4/3,foot=name=='Polaroid'?230:130;
+  const c=mk(cols*w+p*(cols+1),rows*h+p*(rows+1)+foot),x=c.getContext('2d');
+  x.fillStyle=$('frame').value;x.fillRect(0,0,c.width,c.height);
+  shots.forEach((s,i)=>x.drawImage(filtered(s),p+(i%cols)*(w+p),p+Math.floor(i/cols)*(h+p),w,h));
+  const [r,g,b]=$('frame').value.match(/\w\w/g).map(v=>parseInt(v,16));
+  x.fillStyle=r*.3+g*.6+b*.1>140?'#082f49':'#fff';x.textAlign='center';
+  x.font="800 44px 'Plus Jakarta Sans',sans-serif";x.fillText($('name').value,c.width/2,c.height-70,c.width-40);
+  x.font="400 28px 'Plus Jakarta Sans',sans-serif";x.fillText(new Date().toLocaleDateString('id-ID',{dateStyle:'long'}),c.width/2,c.height-28);
+  $('out').src=c.toDataURL('image/png');result=c;
+}
+let result;
+const toBlob=(type)=>new Promise(r=>result.toBlob(r,type,.92));
+function download(blob,ext){URL.revokeObjectURL(blobUrl);blobUrl=URL.createObjectURL(blob);Object.assign(document.createElement('a'),{href:blobUrl,download:`aquabooth-${Date.now()}.${ext}`}).click()}
+
+const db=new Promise((ok,no)=>{const q=indexedDB.open('aquabooth',1);q.onupgradeneeded=()=>q.result.createObjectStore('p',{autoIncrement:true});q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)});
+async function tx(mode,fn){const t=(await db).transaction('p',mode),q=fn(t.objectStore('p'));return new Promise((ok,no)=>{t.oncomplete=()=>ok(q.result);t.onerror=()=>no(t.error)})}
+async function gallery(){
+  show('gallery');const list=$('list');list.querySelectorAll('img').forEach(i=>URL.revokeObjectURL(i.src));list.innerHTML='';
+  const [keys,blobs]=[await tx('readonly',s=>s.getAllKeys()),await tx('readonly',s=>s.getAll())];
+  if(!keys.length)list.textContent='Belum ada foto. Buat sesi dulu.';
+  blobs.forEach((b,i)=>{const d=document.createElement('div');d.className='card';const im=new Image();im.src=URL.createObjectURL(b);
+    const get=document.createElement('button'),del=document.createElement('button');get.textContent='Download';del.textContent='Hapus';
+    get.onclick=()=>download(b,'png');del.onclick=async()=>{await tx('readwrite',s=>s.delete(keys[i]));gallery()};d.append(im,get,del);list.prepend(d)});
+}
+
+$('start').onclick=enter;$('again').onclick=enter;$('openGal').onclick=gallery;
+document.querySelectorAll('.back').forEach(b=>b.onclick=()=>show('home'));
+$('cancel').onclick=()=>show('home');$('shoot').onclick=shoot;$('retry').onclick=loadAI;
+$('flip').onclick=()=>{facing=facing=='user'?'environment':'user';startCam()};
+const readImg=(input,fn)=>input.onchange=async()=>{const f=input.files[0];if(!f)return;const im=new Image();im.src=URL.createObjectURL(f);await im.decode();fn(im);input.value=''};
+readImg($('up'),im=>{stopCam();photo=im;cut=false});
+readImg($('custom'),im=>{customImg=im;$('theme').value='Custom'});
+for(const id of ['frame','thick','name'])$(id).onchange=compose;
+$('filter2').onchange=()=>{$('filter').value=$('filter2').value;compose()};
+$('filter').onchange=()=>$('filter2').value=$('filter').value;
+$('png').onclick=async()=>download(await toBlob('image/png'),'png');
+$('jpg').onclick=async()=>download(await toBlob('image/jpeg'),'jpg');
+$('share').onclick=async()=>{const file=new File([await toBlob('image/png')],'aquabooth.png',{type:'image/png'});if(navigator.canShare?.({files:[file]}))navigator.share({files:[file]}).catch(()=>{});else alert('Browser ini tidak mendukung share. Pakai Download.')};
+$('save').onclick=async()=>{try{const b=await toBlob('image/png');await tx('readwrite',s=>s.add(b));$('save').textContent='Tersimpan';setTimeout(()=>$('save').textContent='Simpan ke Gallery',1500)}catch{alert('Gagal menyimpan. Penyimpanan penuh atau mode privat.')}};
+$('wipe').onclick=async()=>{if(confirm('Hapus semua foto?')){await tx('readwrite',s=>s.clear());gallery()}};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCam();else if($('booth').classList.contains('on')&&!photo)startCam()});
+requestAnimationFrame(loop);
+</script></body></html>
